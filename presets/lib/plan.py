@@ -25,13 +25,13 @@ BUTTONS = ["a-saw", "a-tri", "a-square", "b-saw", "b-tri", "b-square", "lfo-pw",
            "pmod-freq-a", "pmod-filter", "unison", "sync"]
 SOURCES = ["lfo", "filter-env", "amp-env", "velocity", "mod-wheel", "aftertouch", "env3", "env4", "random", "note",
            "lfo2", "seq-a", "seq-b", "seq-c", "seq-d", "lfo-uni", "lfo2-uni", "gate", "timbre",
-           "bend", "pedal", "cc-a", "cc-b", "voice", "fixed", "macro1", "macro2", "arp-note", "release-velocity", "drift"]
+           "bend", "pedal", "cc-a", "cc-b", "voice", "fixed", "macro1", "macro2", "arp-note", "release-velocity", "drift", "slew"]
 DESTS = ["pitch-a", "pitch-b", "pitch", "cutoff", "filter-env-amount", "pmod-env", "lfo-amount", "lfo-to-pitch",
          "lfo-to-filter", "vca", "a-level", "b-level", "noise", "resonance", "a-pw", "b-pw", "pmod-osc-b", "lfo-to-pw",
          "lfo-rate", "lfo2-amount", "lfo2-rate", "lfo2-to-pitch", "lfo2-to-filter", "lfo2-to-pw", "morph",
          "amp-att", "amp-dec", "amp-sus", "amp-rel", "fil-att", "fil-dec", "fil-sus", "fil-rel",
          "env3-att", "env3-dec", "env3-sus", "env3-rel", "env4-att", "env4-dec", "env4-sus", "env4-rel",
-         "glide", "detune", "volume", "macro1", "macro2", "arp-chaos", "chord-voicing", "cc-out-a", "cc-out-b"]
+         "glide", "detune", "volume", "macro1", "macro2", "arp-chaos", "chord-voicing", "cc-out-a", "cc-out-b", "slew", "slew-time"]
 SHAPES = ["tri", "square", "ramp-up", "ramp-down", "sine", "sh", "drift", "steps", "noise"]
 DIVISIONS = ["8bar", "4bar", "2bar", "1bar", "1/2", "1/4.", "1/4", "1/4T", "1/8.", "1/8", "1/8T", "1/16.", "1/16",
              "1/16T", "1/32"]
@@ -90,6 +90,9 @@ def setting_line(key, value):
         check(len(w) == 1 and v in ["none", "octave", "fifth", "seventh", "ninth"], "arp-extend: " + v)
     elif name == "arp-chaos":  # 0.9.5
         in_range(value, 0, 99, "arp-chaos")
+    elif name == "slew":  # 0.10.7: the Slew source's time per layer
+        check(len(w) == 2 and w[1] in LAYERS, "slew: " + key)
+        in_range(value, 0, 99, key)
     elif name in ("lfo-cycles", "lfo2-cycles"):  # 0.9.3: how many cycles a one shot runs
         check(len(w) == 1 and isinstance(value, int) and 1 <= value <= 99, "%s: 1-99, not %r" % (name, value))
     elif name == "shape":

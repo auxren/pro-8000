@@ -304,6 +304,10 @@ void synth_set_arp_range(int octaves);
 int synth_arp_extend(void);
 void synth_set_arp_extend(int level);
 int synth_arp_chaos_setting(void);
+// The slew (SRC_SLEW / DEST_SLEW, #84): its time per layer, stored with the patch, 0-99 for 1 ms to 10 s
+#define SLEW_TIME_INIT 50 // about 0.1 s
+int synth_slew_time(int layer);
+void synth_set_slew_time(int layer, int value);
 void synth_set_arp_chaos(int chaos);
 float synth_arp_chaos(int layers);
 void synth_set_arp_position(float position);

@@ -36,6 +36,8 @@ typedef enum {
                                // gate is on (as a Via: x1), only after the key is up; 64 for a release no key made
     SRC_DRIFT,                 // a slow random wander per voice, -1..1, like the Drift knob's but its own, whatever that's
                                // set to: a new target every 0.4-2 s, approached smoothly (#71, 0.10.5)
+    SRC_SLEW,                  // what's routed into DEST_SLEW, per voice, slewed over the layer's slew time (#84,
+                               // 0.10.7): a 0-to-1 source like aftertouch, so into the VCA it counts down from full
     SRC_COUNT
 } mod_source_t;
 
@@ -61,6 +63,8 @@ typedef enum {
     DEST_ARP_CHAOS, // adds to the patch's arp Chaos: per layer, from the most recently played voice, read at each step
     DEST_CHORD_VOICING, // chord memory's voicing ladder (synth.c): read as a chord note starts, and held chords follow it (0.10.0)
     DEST_CC_OUT_A, DEST_CC_OUT_B, // a controller out (main.c): the routes' sum over both layers, 0..1 as 0-127 (0.10.0)
+    DEST_SLEW,      // the slew's input (SRC_SLEW), per voice, -1..1 (#84, 0.10.7)
+    DEST_SLEW_TIME, // the slew's time, per voice: scales by up to 16x either way at depth 99, as an envelope stage's
     DEST_COUNT
 } mod_dest_t;
 #define DEST_NONE 0xFF

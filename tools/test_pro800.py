@@ -339,13 +339,14 @@ class SwiftParity(unittest.TestCase):
         self.assertEqual(names, pro800.SETTING_NAMES)
 
     def test_setting_names(self):
-        self.assertEqual(len(pro800.SETTING_NAMES), 111)
+        self.assertEqual(len(pro800.SETTING_NAMES), 113)
         self.assertEqual(pro800.SETTING_NAMES.index("midi-channel"), 77)
         self.assertEqual(pro800.SETTING_NAMES.index("env-count 2 env4"), 74)
         self.assertEqual(pro800.SETTING_NAMES.index("lfo-restart"), 86)
         self.assertEqual(pro800.SETTING_NAMES[91:], ["unison-voices", "arp-range", "arp-extend", "arp-chaos", "init-patch",
                                                      "midi-socket", "notes-out", "out-channel", "clock-out", "knob-cc", "cc-out-a",
-                                                     "cc-out-b", "pc-out", "display-hold", "beat-led", "mpe", "env-select",
+                                                     "cc-out-b", "pc-out", "display-hold", "beat-led", "mpe", "slew 1", "slew 2",
+                                                     "env-select",
                                                      "preset-mode", "patch", "morph"])
 
     def test_lfo_note_times_read_the_same(self):
@@ -484,9 +485,9 @@ class ReadOnly(unittest.TestCase):
         self.assertIn("init-patch           none (the built-in sound)\n", out)
 
     def test_settings_of_0_10_0_with_midi_out(self):
-        self.synth.settings = [0] * 111
+        self.synth.settings = [0] * 113
         s = self.synth.settings
-        s[96], s[97], s[98], s[99], s[101], s[103], s[107], s[109] = 2, 2, 5, 1, 20, 1, 3, 4
+        s[96], s[97], s[98], s[99], s[101], s[103], s[109], s[111] = 2, 2, 5, 1, 20, 1, 3, 4
         out, code = run(self.synth, "settings")
         self.assertEqual(code, 0)
         for line in ("midi-socket          merge", "notes-out            played", "out-channel          5", "clock-out            on",
@@ -499,23 +500,23 @@ class ReadOnly(unittest.TestCase):
                            (("set", "cc-out-b", "default"), [0x7D, 102, 0, 0]), (("set", "pc-out", "on"), [0x7D, 103, 0, 1])):
             with self.subTest(argv=argv):
                 synth = FakeSynth()
-                synth.settings = [0] * 111
+                synth.settings = [0] * 113
                 run(synth, *argv)
                 self.assertEqual(synth.sent[-1], request_bytes(*sent))
         for cc in ("1", "64", "120", "0", "128"):  # a CC with its own meaning (the firmware refuses it too), or none
             with self.subTest(cc=cc):
                 synth = FakeSynth()
-                synth.settings = [0] * 111
+                synth.settings = [0] * 113
                 out, code = run(synth, "set", "cc-out-a", cc)
                 self.assertNotEqual(code, 0, out)
                 self.assertEqual(synth.sent, [], "nothing sent")
         synth = FakeSynth()
-        synth.settings = [0] * 111
+        synth.settings = [0] * 113
         run(synth, "set", "cc-out-a", "20")
         self.assertEqual(synth.sent[-1], request_bytes(0x7D, 101, 0, 20))
 
     def test_the_display_hold_and_the_beat_led(self):
-        self.synth.settings = [0] * 111
+        self.synth.settings = [0] * 113
         s = self.synth.settings
         out, _ = run(self.synth, "settings")
         self.assertIn("display-hold         auto (as ever)\n", out)
@@ -529,19 +530,19 @@ class ReadOnly(unittest.TestCase):
                            (("set", "beat-led", "on"), [0x7D, 105, 0, 0])):
             with self.subTest(argv=argv):
                 synth = FakeSynth()
-                synth.settings = [0] * 111
+                synth.settings = [0] * 113
                 run(synth, *argv)
                 self.assertEqual(synth.sent[-1], request_bytes(*sent))
         for bad in ("1", "21", "never"):
             with self.subTest(bad=bad):
                 synth = FakeSynth()
-                synth.settings = [0] * 111
+                synth.settings = [0] * 113
                 out, code = run(synth, "set", "display-hold", bad)
                 self.assertNotEqual(code, 0, out)
                 self.assertEqual(synth.sent, [])
 
     def test_mpe_input(self):
-        self.synth.settings = [0] * 111
+        self.synth.settings = [0] * 113
         out, _ = run(self.synth, "settings")
         self.assertIn("mpe                  auto (an MCM turns it on)\n", out)
         self.synth.settings[106] = 1
@@ -551,11 +552,11 @@ class ReadOnly(unittest.TestCase):
                            (("set", "mpe", "patch"), [0x7D, 106, 0, 2])):
             with self.subTest(argv=argv):
                 synth = FakeSynth()
-                synth.settings = [0] * 111
+                synth.settings = [0] * 113
                 run(synth, *argv)
                 self.assertEqual(synth.sent[-1], request_bytes(*sent))
         synth = FakeSynth()
-        synth.settings = [0] * 111
+        synth.settings = [0] * 113
         out, code = run(synth, "set", "mpe", "off")
         self.assertNotEqual(code, 0, out)
         self.assertEqual(synth.sent, [])
@@ -2020,8 +2021,8 @@ class ModIds(unittest.TestCase):
 
     def test_the_enums_end_where_the_ids_say(self):
         sources, dests = self.enum("SRC"), self.enum("DEST")
-        self.assertEqual((sources[0], sources[-1], len(sources)), ("SRC_NONE", "SRC_DRIFT", 31))
-        self.assertEqual((dests[0], dests[-1], len(dests)), ("DEST_PITCH_A", "DEST_CC_OUT_B", 50))
+        self.assertEqual((sources[0], sources[-1], len(sources)), ("SRC_NONE", "SRC_SLEW", 32))
+        self.assertEqual((dests[0], dests[-1], len(dests)), ("DEST_PITCH_A", "DEST_SLEW_TIME", 52))
 
     def c_strings(self, name):
         found = re.search(r"\b" + name + r"\[\w+\]\[\d+\] = \{(.*?)\};", self.main_c, re.S)

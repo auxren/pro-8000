@@ -122,4 +122,5 @@ const PARAMS = [
   {"id": 121, "name": "env-hold env4", "label": "Env 4 hold", "code": "Ho.4", "scope": "layer", "kind": "raw", "min": 0, "max": 99},
   {"id": 122, "name": "edit-layer", "label": "The layer the panel edits", "code": "Ed.Lr", "scope": "ui", "kind": "raw", "min": 0, "max": 1, "values": ["1", "2"]},
   {"id": 123, "name": "lfo-select", "label": "The LFO the panel edits", "code": "L.SEL", "scope": "ui", "kind": "raw", "min": 0, "max": 1, "values": ["1", "2"]},
+  {"id": 124, "name": "slew-time", "label": "Slew time (1 ms to 10 s)", "code": "SL.t", "scope": "layer", "kind": "raw", "min": 0, "max": 99},
 ];

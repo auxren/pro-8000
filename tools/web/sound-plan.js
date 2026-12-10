@@ -28,6 +28,7 @@ const SETTINGS = ["lfo1Sync", "lfo1Trigger", "layers", "split", "keytrack", "lfo
   // Sync Clock LED off the beat (1)
   "displayHold", "quietBeat",
   "mpe", // MPE input (system-wide, 0.10.6): 0 auto (an MCM turns it on), 1 on (every patch), 2 the patch's layer mode
+  "slew1", "slew2", // the Slew source's time per layer (0.10.7, #84): 0-99, 1 ms to 10 s
   "envSelect", "presetMode", "patch", "morph"];
 const SET_ID = Object.fromEntries(SETTINGS.map((n, i) => [n, i]));
 const READ_ONLY = 4; // envSelect, presetMode, patch, morph: the end of the 54 reply
@@ -83,12 +84,12 @@ const JN = {
     8: "pmod-freq-a", 10: "lfo-filter", 11: "pmod-filter", 12: "unison", 15: "sync" },
   sources: ["lfo", "filter-env", "amp-env", "velocity", "mod-wheel", "aftertouch", "env3", "env4", "random", "note",
     "lfo2", "seq-a", "seq-b", "seq-c", "seq-d", "lfo-uni", "lfo2-uni", "gate", "timbre", "bend", "pedal", "cc-a", "cc-b",
-    "voice", "fixed", "macro1", "macro2", "arp-note", "release-velocity", "drift"], // source 1 on
+    "voice", "fixed", "macro1", "macro2", "arp-note", "release-velocity", "drift", "slew"], // source 1 on
   dests: ["pitch-a", "pitch-b", "pitch", "cutoff", "filter-env-amount", "pmod-env", "lfo-amount", "lfo-to-pitch",
     "lfo-to-filter", "vca", "a-level", "b-level", "noise", "resonance", "a-pw", "b-pw", "pmod-osc-b", "lfo-to-pw",
     "lfo-rate", "lfo2-amount", "lfo2-rate", "lfo2-to-pitch", "lfo2-to-filter", "lfo2-to-pw", "morph", "amp-att",
     "amp-dec", "amp-sus", "amp-rel", "fil-att", "fil-dec", "fil-sus", "fil-rel", "env3-att", "env3-dec", "env3-sus",
-    "env3-rel", "env4-att", "env4-dec", "env4-sus", "env4-rel", "glide", "detune", "volume", "macro1", "macro2", "arp-chaos", "chord-voicing", "cc-out-a", "cc-out-b"],
+    "env3-rel", "env4-att", "env4-dec", "env4-sus", "env4-rel", "glide", "detune", "volume", "macro1", "macro2", "arp-chaos", "chord-voicing", "cc-out-a", "cc-out-b", "slew", "slew-time"],
   shapes: ["tri", "square", "ramp-up", "ramp-down", "sine", "sh", "drift", "steps", "noise"],
   divisions: ["8bar", "4bar", "2bar", "1bar", "1/2", "1/4.", "1/4", "1/4T", "1/8.", "1/8", "1/8T", "1/16.", "1/16",
     "1/16T", "1/32"],
@@ -113,6 +114,7 @@ const JSON_SETTINGS = [
   ["lfo-cycles", "lfoCycles1", jInt(1, 99)], ["lfo2-cycles", "lfoCycles2", jInt(1, 99)],
   ["lfo-restart", "lfoRestart", jOne(["steps", "keys"])],
   ["arp-range", "arpRange", jOne(["1", "2", "3"])], ["arp-extend", "arpExtend", jOne(["none", "octave", "fifth", "seventh", "ninth"])], ["arp-chaos", "arpChaos", jInt(0, 99)],
+  ["slew 1", "slew1", jInt(0, 99)], ["slew 2", "slew2", jInt(0, 99)],
   ...[1, 2].flatMap(l => [1, 2].map(n => [`shape ${l} ${n}`, `shape${l}${n}`, jOne(JN.shapes)])),
   ...[1, 2].flatMap(l => [
     [`lfo2-dests ${l}`, `lfo2Dests${l}`, jBits(["pitch", "filter", "pw"])],

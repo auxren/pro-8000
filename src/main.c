@@ -150,7 +150,7 @@
 
 // PRO-800 SysEx: F0 00 20 32 00 01 24 00 <data> F7
 static const uint8_t sysex_header[] = {0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x24, 0x00};
-#define SYSEX_MAX 233 // the longest reply: every setting (54), 8 + 2 + 2 × SET_COUNT + 1
+#define SYSEX_MAX 237 // the longest reply: every setting (54), 8 + 2 + 2 × SET_COUNT + 1
 
 static volatile uint32_t ms_ticks;
 static int direct_mode;
@@ -589,6 +589,7 @@ static void init_patch(void)
         patch.routes[l][1] = (route_t){SRC_VELOCITY, DEST_CUTOFF, INIT_VELOCITY_TO_CUTOFF};
     }
     patch.keytrack = 2;
+    patch.slew_time[0] = patch.slew_time[1] = SLEW_TIME_INIT;
     patch.layer_mode = LAYER_OFF;
     patch.split = 60; // LFOs free-running triangles, LFO 2 with no routing
     undo_remember();
@@ -958,7 +959,7 @@ static uint32_t last_pot_at;     // and when: only a knob touched in the 5 s bef
 static const char source_names[SRC_COUNT][5] = {
     "", "LFO1", "FEnV", "AEnV", "VEL", "nod", "PrES", "EnV3", "EnV4", "rAnd", "notE", "LFO2",
     "SEqA", "SEqb", "SEqC", "SEqd", "L1.U", "L2.U", "GAtE", "tInb",
-    "bEnd", "PEdL", "CC.A", "CC.b", "VoIC", "FIX", "nAC1", "nAC2", "ArP", "rVEL", "drFt",
+    "bEnd", "PEdL", "CC.A", "CC.b", "VoIC", "FIX", "nAC1", "nAC2", "ArP", "rVEL", "drFt", "SLEU",
 };
 static const char dest_names[DEST_COUNT][6] = {
     "P.A", "P.b", "PIt", "CUt", "F.EA", "P.EA", "L.An", "L.Fr", "L.FL", "VCA",
@@ -966,7 +967,7 @@ static const char dest_names[DEST_COUNT][6] = {
     "L.rt", "L2.An", "L2.rt", "L2.Fr", "L2.FL", "L2.PU", "norP",
     "EA-A", "EA-d", "EA-S", "EA-r", "EF-A", "EF-d", "EF-S", "EF-r",
     "E3-A", "E3-d", "E3-S", "E3-r", "E4-A", "E4-d", "E4-S", "E4-r",
-    "GLId", "dEtU", "VOL", "nAC1", "nAC2", "CHAo", "CH.Uo", "CCo.A", "CCo.b",
+    "GLId", "dEtU", "VOL", "nAC1", "nAC2", "CHAo", "CH.Uo", "CCo.A", "CCo.b", "SLEU", "SL.t",
 };
 _Static_assert(DEST_CC_OUT_B == 49, "a destination's name goes in dest_names, in order"); // (a missing one is just empty)
 
@@ -976,7 +977,7 @@ static const uint8_t source_order[] = {
     SRC_LFO, SRC_LFO_UNI, SRC_LFO2, SRC_LFO2_UNI, SRC_FILTER_ENV, SRC_AMP_ENV, SRC_ENV3, SRC_ENV4,
     SRC_VELOCITY, SRC_RELEASE_VELOCITY, SRC_MOD_WHEEL, SRC_AFTERTOUCH, SRC_BEND, SRC_PEDAL, SRC_TIMBRE, SRC_CC_A, SRC_CC_B,
     SRC_NOTE, SRC_GATE, SRC_VOICE, SRC_ARP_NOTE, SRC_RANDOM, SRC_DRIFT, SRC_FIXED,
-    SRC_SEQ_A, SRC_SEQ_B, SRC_SEQ_C, SRC_SEQ_D, SRC_MACRO1, SRC_MACRO2,
+    SRC_SEQ_A, SRC_SEQ_B, SRC_SEQ_C, SRC_SEQ_D, SRC_MACRO1, SRC_MACRO2, SRC_SLEW,
 };
 static const uint8_t dest_order[] = {
     DEST_PITCH_A, DEST_PITCH_B, DEST_PITCH, DEST_DETUNE, DEST_GLIDE, DEST_A_PW, DEST_B_PW, DEST_A_LEVEL, DEST_B_LEVEL,
@@ -985,7 +986,8 @@ static const uint8_t dest_order[] = {
     DEST_LFO2_RATE, DEST_LFO2_AMOUNT, DEST_LFO2_TO_PITCH, DEST_LFO2_TO_FILTER, DEST_LFO2_TO_PW,
     DEST_AMP_ATT, DEST_AMP_DEC, DEST_AMP_SUS, DEST_AMP_REL, DEST_FIL_ATT, DEST_FIL_DEC, DEST_FIL_SUS, DEST_FIL_REL,
     DEST_ENV3_ATT, DEST_ENV3_DEC, DEST_ENV3_SUS, DEST_ENV3_REL, DEST_ENV4_ATT, DEST_ENV4_DEC, DEST_ENV4_SUS, DEST_ENV4_REL,
-    DEST_MACRO1, DEST_MACRO2, DEST_MORPH, DEST_ARP_CHAOS, DEST_CHORD_VOICING, DEST_CC_OUT_A, DEST_CC_OUT_B,
+    DEST_MACRO1, DEST_MACRO2, DEST_SLEW, DEST_SLEW_TIME, DEST_MORPH, DEST_ARP_CHAOS, DEST_CHORD_VOICING, DEST_CC_OUT_A,
+    DEST_CC_OUT_B,
 };
 _Static_assert(sizeof source_order == SRC_COUNT - 1 && sizeof dest_order == DEST_COUNT, "every source and destination in the scroll");
 
@@ -2736,6 +2738,8 @@ typedef enum {
     // MPE input (system-wide, 0.10.6): 0 auto (an MCM turns it on), 1 on (every patch plays MPE), 2 the patch's layer
     // mode alone. The read-only ones move up by one
     SET_MPE,
+    // the slew's time per layer (0.10.7, #84), 0-99: 1 ms to 10 s. The read-only ones move up by two
+    SET_SLEW_TIME_L1, SET_SLEW_TIME_L2,
     SET_WRITABLE,                                       // read-only from here
     SET_ENV_SELECT = SET_WRITABLE, SET_PRESET_MODE, SET_CURRENT_PATCH, SET_MORPH, SET_COUNT // morph: set with 44
 } host_setting_t;
@@ -2807,6 +2811,7 @@ static int host_setting_get(int id)
     case SET_DISPLAY_HOLD: return store_midi_out(STORE_DISPLAY_HOLD);
     case SET_QUIET_BEAT: return store_midi_out(STORE_PANEL_FLAGS) & 1;
     case SET_MPE: return mpe_setting();
+    case SET_SLEW_TIME_L1: case SET_SLEW_TIME_L2: return synth_slew_time(id - SET_SLEW_TIME_L1);
     case SET_MORPH: return synth_morph_target();
     case SET_ENV_SELECT: return synth_env_select();
     case SET_PRESET_MODE: return preset_mode;
@@ -2835,6 +2840,7 @@ static int host_setting_set(int id, int value)
         [SET_INIT_PATCH] = PATCH_COUNT + 1, [SET_MIDI_SOCKET] = 3, [SET_NOTES_OUT] = 3, [SET_OUT_CHANNEL] = 17,
         [SET_CLOCK_OUT] = 2, [SET_KNOB_CC] = 2, [SET_CC_OUT_A] = 128, [SET_CC_OUT_B] = 128, [SET_PC_OUT] = 2,
         [SET_DISPLAY_HOLD] = 21, [SET_QUIET_BEAT] = 2, [SET_MPE] = MPE_SETTINGS,
+        [SET_SLEW_TIME_L1] = 100, [SET_SLEW_TIME_L2] = 100,
     };
     if (id < 0 || id >= SET_WRITABLE || value < 0 || value >= counts[id] || (id == SET_UNISON_VOICES && value < 2))
         return 0;
@@ -2945,6 +2951,7 @@ static int host_setting_set(int id, int value)
     case SET_DISPLAY_HOLD: store_set_midi_out(STORE_DISPLAY_HOLD, value); break;
     case SET_QUIET_BEAT: set_quiet_beat(value); break;
     case SET_MPE: set_mpe_setting(value); break;
+    case SET_SLEW_TIME_L1: case SET_SLEW_TIME_L2: synth_set_slew_time(id - SET_SLEW_TIME_L1, value); break;
     default:
         synth_set_lfo_shape((id - SET_SHAPE_L1_LFO1) / 2, (id - SET_SHAPE_L1_LFO1) % 2, value);
         break;

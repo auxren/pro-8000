@@ -292,6 +292,7 @@ from 48), for controller templates made for it; set CC A off 11 to have its Freq
 | 121 | `env-hold env4` | Env 4 hold (per layer) | 0 to 99 | `Ho.4` |
 | 122 | `edit-layer` | The layer the panel edits (the panel) | 0 1, 1 2 | `Ed.Lr` |
 | 123 | `lfo-select` | The LFO the panel edits (the panel) | 0 1, 1 2 | `L.SEL` |
+| 124 | `slew-time` | Slew time (1 ms to 10 s) (per layer) | 0 to 99 | `SL.t` |
 
 <!-- END PARAMS -->
 
@@ -952,6 +953,7 @@ so for a fast LFO straight into the cutoff route the LFO directly.
 | VALUE / web | Arp note position, 0 lowest to 1 highest of the arp's notes (see Sequencer) | `ArP` |
 | 4 again / VALUE / web | Release velocity, 0 to 1: how fast the key came up (0.10.0) | `rVEL` |
 | VALUE / web | Drift, −1 to 1: a slow random wander, each voice its own (0.10.5) | `drFt` |
+| VALUE / web | Slew: what's routed into Slew input, smoothed over the layer's slew time, each voice its own (0.10.7) | `SLEU` |
 
 **Release velocity** (`rVEL`) is how fast a key was let go, from keyboards that send it. A route from it does
 nothing while the key is down (so `rVEL` → VCA at 99 doesn't silence a held note; as a Via it's ×1 meanwhile) and
@@ -971,6 +973,16 @@ an old poly's unsteadiness, more into a level or an LFO rate. Unlike the LFOs' `
 layer, at the LFO's rate), each voice's is different, and it leaves both LFOs free.
 `pro800 play --release V` sends one; `pro800 engine` shows each voice's last. The single-wire destinations
 (levels, noise, resonance, detune, volume) follow the newest voice, usually still held, so a route there seldom acts.
+
+**Slew** (`SLEU`, 0.10.7) is a lag: route a source into the **Slew input** destination (`SLEU`) and the Slew
+source follows it, smoothed over the layer's **slew time** (0-99, 1 ms to 10 s on a log scale; 50 is about 0.1 s;
+the init sound has 50). Each voice has its own, starting from 0 at every new note. Route Aftertouch into Slew input
+and Slew to the cutoff, or use Slew as a route's Via, and pressure swells and fades instead of jumping; a Fixed
+route into Slew input gives every note a swell of its own. The **Slew time** destination (`SL.t`) multiplies the
+time (16× shorter or longer at full depth), so velocity or the key's position can make it quicker or slower. The
+time is stored with the patch: set it on the web page (the Mod matrix tab, beside the macros), with
+`pro800 set slew <layer> <0-99>` or by NRPN (`slew-time`). Slew into its own input or time does nothing, and isn't
+offered as their Via.
 
 The Morph destination (web page only) fades toward the morph target patch (see Voice modes, drift, scale, morph).
 
@@ -1003,6 +1015,8 @@ The Morph destination (web page only) fades toward the morph target patch (see V
 | VALUE / web | Arp Chaos, added to the patch's (see Sequencer) * | `CHAo` | ±99 |
 | Unison button / VALUE / web | Chord voicing, read as each chord starts; held chords follow the layer's newest note (see Voice modes; 0.10.0) | `CH.Uo` | ± the chord's notes, in steps |
 | VALUE / web | CC A out, CC B out: the routes' sum out as a MIDI CC (see MIDI out; 0.10.0) * | `CCo.A` `CCo.b` | 0-127 |
+| VALUE / web | Slew input: what the Slew source follows (0.10.7) | `SLEU` | ±1 |
+| VALUE / web | Slew time (0.10.7) | `SL.t` | 16× shorter or longer |
 
 \* Single wires for all voices: they follow the most recently played note of the layer. Everything else acts per
 voice.

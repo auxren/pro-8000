@@ -2967,7 +2967,7 @@ class HostShowsAParameter(PanelTest):
 
     def test_out_of_range_does_nothing(self):
         self.s.request(0x6B, 3, 0)
-        self.s.request(0x6B, 1, 124)  # no such parameter (tools/params.json)
+        self.s.request(0x6B, 1, 125)  # no such parameter (tools/params.json)
         self.s.ms(100)
         self.assertShows("P  1")
 
@@ -3537,7 +3537,7 @@ class Nrpn(PanelTest):
         self.s.ms(500)
         self.assertShows("  60")
         self.s.ms(1600)
-        self.s.request(0x6B, 1, 124)
+        self.s.request(0x6B, 1, 125)
         self.s.ms(60)
         self.assertShows("P  1", "no such parameter")
 
@@ -3642,7 +3642,7 @@ class CcMap(PanelTest):
         for cc in (0, 1, 6, 32, 38, 64, 96, 101, 120, 127):
             with self.subTest(cc=cc):
                 self.assertFalse(self.set(cc, "cutoff"))
-        self.assertNotIn(pro800.SYSEX_HEADER + bytes([0x7F, 0x43]), self.s.request(0x43, 9, 124, 0), "no such parameter")
+        self.assertNotIn(pro800.SYSEX_HEADER + bytes([0x7F, 0x43]), self.s.request(0x43, 9, 125, 0), "no such parameter")
         self.assertNotIn(pro800.SYSEX_HEADER + bytes([0x7F, 0x43]), self.s.request(0x43, 9, 24, 8), "no such nibble")
 
     def test_cc_a_comes_first(self):
@@ -4648,11 +4648,11 @@ class ModAssign(PanelTest):
     def test_value_scrolls_sources_and_assign_takes_one(self):
         self.begin()
         names = []
-        for _ in range(30):
+        for _ in range(31):
             self.s.turn(1)
             names.append(self.s.shows())
         self.assertEqual(len(set(names)), len(names), f"every source reads differently: {names}")
-        for wanted in ("SEqA", "SEqb", "SEqC", "SEqd", "L1.U", "L2.U", "GAtE", "tInb", "bEnd", "PEdL", "CC.A", "CC.b", "VoIC", "FIX", "nAC1", "nAC2", "ArP", "rVEL", "drFt"):
+        for wanted in ("SEqA", "SEqb", "SEqC", "SEqd", "L1.U", "L2.U", "GAtE", "tInb", "bEnd", "PEdL", "CC.A", "CC.b", "VoIC", "FIX", "nAC1", "nAC2", "ArP", "rVEL", "drFt", "SLEU"):
             self.assertIn(readable(segments_of(wanted)), names)
         self.s.press("ASSIGN")
 
@@ -4660,10 +4660,10 @@ class ModAssign(PanelTest):
         self.begin()
         self.s.press("4")
         names = []
-        for _ in range(46):
+        for _ in range(48):
             self.s.turn(1)
             names.append(self.s.shows())
-        for wanted in ("PIt", "CUt", "norP", "dEtU", "VOL", "EA-S"):
+        for wanted in ("PIt", "CUt", "norP", "dEtU", "VOL", "EA-S", "SLEU", "SL.t"):
             self.assertIn(readable(segments_of(wanted)), names)
         self.s.press("ASSIGN")
 
@@ -6369,6 +6369,123 @@ class MpeSequence(PanelTest):
         self.s.seq_steps(0, [(0,), (12,)])
         self.s.note(60, channel=3)
         self.assertEqual(len(self.pitches(600)), 1, "the lower zone plays layer 1: a plain note")
+
+
+class Slew(PanelTest):
+    """The Slew (#84, 0.10.7; MANUAL, Mod matrix): what's routed into Slew input comes out of the Slew source smoothed
+    over the layer's slew time (0-99: 1 ms to 10 s), per voice; Slew time is a destination too."""
+
+    AFTERTOUCH, FIXED, CUTOFF = 6, 25, 3
+    SLEW = pro800.SOURCE_NAMES.index("slew")
+    SLEW_IN, SLEW_TIME = pro800.DEST_NAMES.index("slew"), pro800.DEST_NAMES.index("slew-time")
+
+    def setUp(self):
+        super().setUp()
+        self.s.no_routes()
+
+    def route(self, source, dest, depth, layer=0):
+        v = depth + 99
+        self.s.request(0x56, layer, source, dest, v >> 7, v & 0x7F)
+
+    def cutoff(self, voice=None):
+        cvs = self.s.cvs()
+        return cvs[CV_FIL1 + (voice if voice is not None else self.s.gated()[0])]
+
+    def rise(self, ms_list):
+        """The cutoff's rise at each of these times after full pressure, as a share of where it ends"""
+        self.s.note(60)
+        self.s.ms(100)
+        rest = self.cutoff()
+        self.s.midi(0xD0, 127)
+        seen, now = [], 0
+        for t in ms_list:
+            self.s.ms(t - now)
+            now = t
+            seen.append(self.cutoff() - rest)
+        return seen
+
+    def pressure_through_the_slew(self):
+        self.route(self.AFTERTOUCH, self.SLEW_IN, 99)
+        self.route(self.SLEW, self.CUTOFF, 20)  # +19 semitones: clear of the cutoff's top, from the init sound's
+
+    def test_pressure_through_the_slew_rises_over_its_time(self):
+        self.pressure_through_the_slew()
+        self.s.setting("slew 1", 70)  # about 0.66 s
+        early, mid, late = self.rise([50, 700, 4000])
+        self.assertGreater(early, 0, "it starts moving at once")
+        self.assertLess(early, late * 0.2, "a twentieth of a second in, it's far from there")
+        self.assertTrue(late * 0.4 < mid < late * 0.9, f"about its time in, most of the way: {mid} of {late}")
+
+    def test_at_0_it_follows_at_once(self):
+        self.pressure_through_the_slew()
+        self.s.setting("slew 1", 0)  # 1 ms
+        early, late = self.rise([50, 1000])
+        self.assertGreater(early, late * 0.95)
+
+    def test_the_slew_time_destination_slows_it(self):
+        self.pressure_through_the_slew()
+        self.s.setting("slew 1", 40)
+        plain = self.rise([200, 4000])
+        self.s.note_off(60)
+        self.s.midi(0xD0, 0)
+        self.s.ms(3000)
+        self.route(self.FIXED, self.SLEW_TIME, 99)  # x16
+        slowed = self.rise([200, 4000])
+        self.assertLess(slowed[0] / slowed[1], plain[0] / plain[1] * 0.5, "far less of the way at 200 ms")
+
+    def test_as_a_via_it_brings_a_route_in_smoothly(self):
+        self.route(self.AFTERTOUCH, self.SLEW_IN, 99)
+        self.route(self.FIXED, self.CUTOFF, 20)
+        via = 1000 + self.SLEW
+        self.s.request(0x62, 0, self.FIXED, self.CUTOFF, via >> 7, via & 0x7F)
+        self.s.setting("slew 1", 70)
+        early, late = self.rise([50, 4000])
+        self.assertGreater(late, 0)
+        self.assertLess(early, late * 0.2)
+
+    def test_each_voice_its_own_in_mpe(self):
+        self.pressure_through_the_slew()
+        self.s.setting("layers", 5)
+        self.s.setting("slew 1", 30)
+        self.s.note(48, channel=1)
+        self.s.note(55, channel=2)
+        self.s.ms(100)
+        a, b = self.s.gated()
+        rest = self.cutoff(a), self.cutoff(b)
+        self.s.midi(0xD0 | 2, 127)  # the second finger presses
+        self.s.ms(1500)
+        moved = [self.cutoff(v) != r for v, r in zip((a, b), rest)]
+        self.assertEqual(sorted(moved), [False, True], "only the pressed note's slew rises")
+
+    def test_a_new_note_starts_from_0(self):
+        self.route(self.FIXED, self.SLEW_IN, 99)
+        self.route(self.SLEW, self.CUTOFF, 20)
+        self.s.setting("slew 1", 70)
+        self.s.note(60)
+        self.s.ms(30)
+        early = self.cutoff()
+        self.s.ms(4000)
+        self.assertGreater(self.cutoff(), early, "a fixed input still rises from 0: a swell on every note")
+
+    def test_slew_into_its_own_input_does_nothing(self):
+        self.route(self.SLEW, self.SLEW_IN, 99)
+        self.route(self.SLEW, self.CUTOFF, 99)
+        self.s.note(60)
+        self.s.ms(100)
+        rest = self.cutoff()
+        self.s.ms(2000)
+        self.assertEqual(self.cutoff(), rest, "no input, no loop: it stays at 0")
+
+    def test_the_time_is_stored_with_the_patch_and_the_init_sound_has_50(self):
+        self.s.request(0x5F)
+        self.assertEqual(self.s.settings()["slew 1"], 50)
+        self.s.setting("slew 1", 70)
+        self.s.setting("slew 2", 12)
+        self.s.request(0x5D, 0, 9)
+        self.s.request(0x5F)
+        self.s.request(0x5C, 0, 9)
+        st = self.s.settings()
+        self.assertEqual((st["slew 1"], st["slew 2"]), (70, 12))
 
 
 class VoiceModes(PanelTest):

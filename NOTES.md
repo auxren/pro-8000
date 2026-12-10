@@ -3211,3 +3211,21 @@ Tests: two in `MpeSequence` (plain keys, MPE fingers), failing with `poly` force
 last" now uses 8. New preset P82 *Poly Steps* (P67-P74 stay free for the author's own patches). 986 tests pass.
 Size 113380 bytes.
 
+
+### Slew: a lag source, its input and its time (0.10.7, the same day; upstream #84)
+
+The last of the roadmap's phase 1. `SRC_SLEW` (31, a 0-to-1-style source: not in `bipolar()`, though it follows
+whatever sign its input has) follows `DEST_SLEW` (50, the sum of the routes into it, clamped to ±1) with a one-pole
+lag per voice in `voice_slow()`, after the VCA: `slew += (in − slew)·(1 − 2^(−dt·log2e/t))`, at once when
+`dt ≥ 4t`. The time is the layer's `slew_time` (0-99 → 1 ms·2^(v·13.29/99), 1 ms to 10 s; init 50, about
+0.1 s), times `2^(4·exp_mod(DEST_SLEW_TIME))` (51, ×16 either way as the other time destinations). The source
+reads the voice's slew as the previous slow pass left it, so a route from Slew into Slew input or Slew time would
+be a loop a pass late: `evaluate_routes` skips those, and `via_allowed` refuses Slew as their Via. `slew` resets to
+0 at a fresh note (not on a legato or retrigger of a held voice), so a Fixed route into the input swells every note.
+Stored at record bytes 471-472 (`OFF_SLEW_TIME`; `OFF_RESERVED` now 473): older records have 0 there, the 1 ms
+slew, which follows at once, so nothing changes for them. Host settings `SET_SLEW_TIME_L1/L2` (107, 108) go before
+`SET_WRITABLE`, so the four read-only ones move to 109-112 (`SET_COUNT` 113); the tools' names and the tool tests'
+indices follow. NRPN 124 `slew-time`. Display names `SLEU` (source and input) and `SL.t`. The editor: a Slew time
+knob beside the macros (needs `slew1`), the names, Slew time as a time multiplier and Slew input in per cent in
+the Range column, and both refused on firmware before 0.10.7. Tests: the `Slew` class (8), 4 failing with the lag
+replaced by a copy. Size 113752 bytes.

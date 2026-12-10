@@ -81,6 +81,8 @@
 #define MPE_MEMBER_CENTS      4800  // an MPE zone's member bend range until RPN 0 sets it (the MPE default)
 #define MPE_ZONE_DEFAULT      15    // members of the lower zone until an MCM says (channels 2-16, LinnStrument's default)
 #define EXPRESSION_SMOOTH_S   0.004f // per-voice bend, pressure and timbre glide to each new value (DIN's steps)
+#define SLEW_MIN_S            0.001f // the slew's time at 0; 99 is 10 s
+#define SLEW_OCTAVES          13.2877f // log2(10 s / 1 ms)
 #define POT_SMOOTHING_S       0.01f  // CUTOFF and NOISE, read every pass
 #define MUX_SCAN_S            0.032f // the other pots, read every 32 ms (controls.c): each reading is glided to
 #define PICKUP_WINDOW         0.015f // a knob this close to the stored value picks it up, once it's been turned:
@@ -184,6 +186,7 @@ typedef struct {
     uint8_t member_key;            // MPE: a member channel's own key, let go by channel (a sequence's notes aren't)
     int8_t played_channel;         // MPE: the member channel its note came on (-1: a master's), for notes out
     float macro[2];                // the macros' values for this voice, -1..1 (routes into DEST_MACRO1 / 2)
+    float slew;                    // SRC_SLEW: the routes into DEST_SLEW, slewed (#84)
     float arp_position;            // SRC_ARP_NOTE, as the note began
     // Envelope stage routes, from the last pass: rate multipliers (attack, decay, release) and a sustain offset per
     // envelope, and whether any is in use; the glide coefficient with its route
@@ -327,6 +330,7 @@ static int chord_valid(const uint8_t *bytes, uint8_t *c)
     return n + 1;
 }
 static uint8_t arp_range, arp_extend, arp_chaos; // a sequence's arp (seq.h)
+static uint8_t slew_time[LAYERS] = {SLEW_TIME_INIT, SLEW_TIME_INIT}; // 0-99: 1 ms to 10 s (#84)
 static float arp_position;                       // what the next notes on take as SRC_ARP_NOTE
 
 void synth_init(void)
@@ -824,7 +828,8 @@ static int via_allowed(unsigned via, unsigned dest)
     unsigned s = via - VIA_SOURCE;
     if (via < VIA_SOURCE || s == SRC_NONE || s >= SRC_COUNT || s == SRC_FIXED)
         return 0;
-    return !((s == SRC_MACRO1 || s == SRC_MACRO2) && (dest == DEST_MACRO1 || dest == DEST_MACRO2));
+    return !((s == SRC_MACRO1 || s == SRC_MACRO2) && (dest == DEST_MACRO1 || dest == DEST_MACRO2))
+        && !(s == SRC_SLEW && (dest == DEST_SLEW || dest == DEST_SLEW_TIME));
 }
 
 int synth_move_route(int layer, mod_source_t source, mod_dest_t dest, mod_source_t to_source, mod_dest_t to_dest, int depth)
@@ -1113,6 +1118,8 @@ void synth_apply_patch(const patch_t *patch)
     synth_set_arp_range(patch->arp_range);
     synth_set_arp_extend(patch->arp_extend);
     synth_set_arp_chaos(patch->arp_chaos);
+    for (int l = 0; l < LAYERS; l++)
+        synth_set_slew_time(l, patch->slew_time[l]);
     for (int l = 0; l < LAYERS; l++) {
         voice_mode[l] = patch->voice_mode >> (4 * l) & 3;
         priority[l] = patch->voice_mode >> (4 * l + 2) & 3;
@@ -1192,6 +1199,8 @@ void synth_capture_patch(patch_t *patch)
     patch->arp_range = arp_range;
     patch->arp_extend = arp_extend;
     patch->arp_chaos = arp_chaos;
+    for (int l = 0; l < LAYERS; l++)
+        patch->slew_time[l] = slew_time[l];
     for (int w = 0; w < 2; w++) {
         patch->lfo_sync[w] = (uint8_t)lfo_sync[w];
         patch->lfo_trigger[w] = (uint8_t)lfo_trigger[w];
@@ -1316,6 +1325,7 @@ static void gate_on(voice_t *x, uint8_t note, uint8_t velocity, int retrigger)
         x->pitch = note; // glide only from a sounding note
     if (retrigger || was_silent) {
         x->fresh = 1;
+        x->slew = 0; // a new note's slew rises from 0: velocity into it, say, is a swell
         if (!keys_restart_lfos(layer_of((int)(x - voices))))
             x->lfo_age = 0;
     }
@@ -2260,6 +2270,8 @@ void synth_set_arp_range(int octaves) { arp_range = (uint8_t)(octaves < 0 || oct
 int synth_arp_extend(void) { return arp_extend; }
 void synth_set_arp_extend(int level) { arp_extend = (uint8_t)(level < 0 || level >= ARP_EXTEND_COUNT ? ARP_EXTEND_NONE : level); }
 int synth_arp_chaos_setting(void) { return arp_chaos; }
+int synth_slew_time(int layer) { return slew_time[layer & 1]; }
+void synth_set_slew_time(int layer, int value) { slew_time[layer & 1] = (uint8_t)(value < 0 ? 0 : value > 99 ? 99 : value); }
 void synth_set_arp_chaos(int chaos) { arp_chaos = (uint8_t)(chaos < 0 || chaos > ARP_CHAOS_MAX ? 0 : chaos); }
 void synth_set_arp_position(float position) { arp_position = position; }
 int synth_in_scale(int note) { return scale && in_scale(note); }
@@ -2821,6 +2833,7 @@ static float source_value(const voice_t *x, int voice, int layer, int source)
     case SRC_ENV4: return x->env4.level;
     case SRC_RANDOM: return x->random;
     case SRC_DRIFT: return x->wander;
+    case SRC_SLEW: return x->slew;
     case SRC_NOTE: return (x->pitch - 60.0f) / 60.0f;
     case SRC_SEQ_A: case SRC_SEQ_B: case SRC_SEQ_C: case SRC_SEQ_D: return seq_lane(source - SRC_SEQ_A);
     default: return 0;
@@ -2908,7 +2921,8 @@ static void evaluate_routes(int layer, int voice, float *mod, int fast)
             if (x->source == SRC_NONE || x->dest >= DEST_COUNT || fast_route(x, via) != fast
                 || (!fast && (macro_source(x->source) || macro_source(via_source(via))) != phase)
                 || (both && !one_layer() && summed_wire(x->dest) && layer != newest_layer())
-                || (x->source == SRC_RELEASE_VELOCITY && voices[voice].gate)) // nothing until the key is up (#8)
+                || (x->source == SRC_RELEASE_VELOCITY && voices[voice].gate) // nothing until the key is up (#8)
+                || (x->source == SRC_SLEW && (x->dest == DEST_SLEW || x->dest == DEST_SLEW_TIME))) // no loop
                 continue;
             float value = route_source(voice, layer, x->source, x->dest);
             float depth = (float)(x->depth * 10 + route_fine[owner][r]) / 990.0f;
@@ -3310,6 +3324,13 @@ static void voice_slow(int v, float dt)
                        + x->drift[1] * drift * DRIFT_CUTOFF_SEMITONES;
         x->cutoff_env = (q->env_amount + mod[DEST_FIL_ENV_AMT]) * FILTER_ENV_SEMITONES;
         x->vca_slow = mod[DEST_VCA];
+        if (dt > 0) { // the slew follows its input over its time, read by the routes from the next pass
+            float in = mod[DEST_SLEW] < -1 ? -1 : mod[DEST_SLEW] > 1 ? 1 : mod[DEST_SLEW];
+            float t = SLEW_MIN_S * fast_exp2((float)slew_time[l] * (SLEW_OCTAVES / 99.0f));
+            if (mod[DEST_SLEW_TIME] != 0)
+                t *= fast_exp2(4.0f * exp_mod(mod[DEST_SLEW_TIME]));
+            x->slew += (in - x->slew) * (dt >= 4.0f * t ? 1.0f : 1.0f - fast_exp2(-dt * 1.4427f / t));
+        }
         voice_cvs(v, 1, 1);
         // silent: the cutoff keeps up with its knob anyway (refresh_cvs() writes one such voice a pass), or the next
         // note's first moment would pass through the filter as it was when the voice last played

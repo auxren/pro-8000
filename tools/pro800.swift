@@ -62,7 +62,7 @@ Probe (our firmware 0.0.9+):
   pro800 state                          print every pot (0-99) and switch as the firmware reads them
   pro800 set <setting> <value>          lfo-sync / lfo2-sync free|clock, lfo-trigger / lfo2-trigger
                                         free|first|every|voice|one-shot|one-shot-voice, lfo-cycles / lfo2-cycles <1-99>
-                                        (how many cycles a one shot runs), lfo-restart steps|keys (what restarts the LFOs with a sequence on), layers off|split|stack|channel|8ch|mpe, mpe auto|on|patch (when every patch plays MPE), split <note>,
+                                        (how many cycles a one shot runs), lfo-restart steps|keys (what restarts the LFOs with a sequence on), layers off|split|stack|channel|8ch|mpe, mpe auto|on|patch (when every patch plays MPE), slew <layer> <0-99> (the Slew source's time), split <note>,
                                         keytrack off|half|full, lfo 1|2 (the LFO the knobs edit),
                                         bend <1-12> (semitones), detune <0-100> (unison, cents), unison-voices <2-8>, arp-range <1-3> (octaves), arp-extend none|octave|fifth|seventh|ninth, arp-chaos <0-99>, drift <0-99>,
                                         scale off|major|minor|dorian|…|chromatic, root C..B,
@@ -1021,7 +1021,7 @@ let settingNames: [String] = ["lfo-sync", "lfo-trigger", "layers", "split", "key
        "osc-tune 1 a", "osc-tune 1 b", "osc-tune 2 a", "osc-tune 2 b", "pickup", "link", "lfo-cycles", "lfo2-cycles", "lfo-restart", "route-both 1 (0-7)", "route-both 1 (8-15)",
        "route-both 2 (0-7)", "route-both 2 (8-15)", "unison-voices", "arp-range", "arp-extend", "arp-chaos", "init-patch",
        "midi-socket", "notes-out", "out-channel", "clock-out", "knob-cc", "cc-out-a", "cc-out-b", "pc-out",
-       "display-hold", "beat-led", "mpe",
+       "display-hold", "beat-led", "mpe", "slew 1", "slew 2",
        "env-select", "preset-mode", "patch", "morph"]
 let linkNames = ["amp-env", "filter-env", "env3", "env4", "lfo1", "lfo2", "filter"]
 let curveNames = ["analog", "linear", "swell"]
@@ -1053,7 +1053,7 @@ func setSetting() {
         "lfo-delay|lfo-fade <lfo 1|2> <0-99> | cc-a|cc-b <controller 1-127> | macro <layer 1|2> <1|2> <offset -99..99> | " +
         "clock midi|internal|sync-in | bpm <30-300> | midi-channel all|<1-16> | pickup on|off | init-patch none|<slot> | " +
         "midi-socket thru|out|merge | notes-out off|keys|played | out-channel follow|<1-16> | clock-out|knob-cc|pc-out on|off | " +
-        "display-hold auto|stay|<2-20 s> | beat-led on|off | mpe auto|on|patch | " +
+        "display-hold auto|stay|<2-20 s> | beat-led on|off | mpe auto|on|patch | slew <layer 1|2> <0-99: 1 ms to 10 s> | " +
         "cc-out-a|cc-out-b default|<1-127, not 1 6 32 38 64 96-101 120-127> | " +
         "shape <layer 1|2> <lfo 1|2> \(shapeNames.joined(separator: "|")) | lfo2-dests <layer 1|2> none|pitch,filter,pw | " +
         "cycle <layer 1|2> none|amp,filter,env3,env4 | steps <layer 1|2> <lfo 1|2> <x.x.xx.. (1-16 steps)> | " +
@@ -1102,6 +1102,8 @@ func setSetting() {
         (id, v) = (105, args[1] == "off" ? 1 : 0) // the Sync Clock LED on the beat, or quiet
     } else if args.count == 2, args[0] == "mpe", let m = ["auto", "on", "patch"].firstIndex(of: args[1]) {
         (id, v) = (106, m) // MPE input (0.10.6, system-wide)
+    } else if args.count == 3, args[0] == "slew", let l = Int(args[1]), (1...2).contains(l), let n = Int(args[2]), (0...99).contains(n) {
+        (id, v) = (UInt8(107 + l - 1), n) // the slew's time (0.10.7, #84): 0-99, 1 ms to 10 s
     } else if args.count == 2, let i = ["clock-out": 99, "knob-cc": 100, "pc-out": 103][args[0]], ["on", "off"].contains(args[1]) {
         (id, v) = (UInt8(i), args[1] == "on" ? 1 : 0)
     } else if args.count == 2, ["cc-out-a", "cc-out-b"].contains(args[0]), args[1] == "default" {
@@ -1695,13 +1697,13 @@ func patches() {
 
 let sourceNames = ["", "lfo", "filter-env", "amp-env", "velocity", "mod-wheel", "aftertouch", "env3", "env4", "random", "note",
                    "lfo2", "seq-a", "seq-b", "seq-c", "seq-d", "lfo-uni", "lfo2-uni", "gate", "timbre",
-                   "bend", "pedal", "cc-a", "cc-b", "voice", "fixed", "macro1", "macro2", "arp-note", "release-velocity", "drift"]
+                   "bend", "pedal", "cc-a", "cc-b", "voice", "fixed", "macro1", "macro2", "arp-note", "release-velocity", "drift", "slew"]
 let destNames = ["pitch-a", "pitch-b", "pitch", "cutoff", "filter-env-amount", "pmod-env", "lfo-amount", "lfo-to-pitch",
                  "lfo-to-filter", "vca", "a-level", "b-level", "noise", "resonance", "a-pw", "b-pw", "pmod-osc-b", "lfo-to-pw",
                  "lfo-rate", "lfo2-amount", "lfo2-rate", "lfo2-to-pitch", "lfo2-to-filter", "lfo2-to-pw", "morph",
                  "amp-att", "amp-dec", "amp-sus", "amp-rel", "fil-att", "fil-dec", "fil-sus", "fil-rel",
                  "env3-att", "env3-dec", "env3-sus", "env3-rel", "env4-att", "env4-dec", "env4-sus", "env4-rel",
-                 "glide", "detune", "volume", "macro1", "macro2", "arp-chaos", "chord-voicing", "cc-out-a", "cc-out-b"]
+                 "glide", "detune", "volume", "macro1", "macro2", "arp-chaos", "chord-voicing", "cc-out-a", "cc-out-b", "slew", "slew-time"]
 
 // A depth in tenths, -990..990, or nil if it's out of range or finer than that
 func tenthsFromText(_ text: String) -> Int? {
@@ -2170,6 +2172,7 @@ let paramTable: [(id: Int, name: String, kind: String, scope: String, min: Int, 
     (121, "env-hold env4", "raw", "layer", 0, 99, []),
     (122, "edit-layer", "raw", "ui", 0, 1, ["1", "2"]),
     (123, "lfo-select", "raw", "ui", 0, 1, ["1", "2"]),
+    (124, "slew-time", "raw", "layer", 0, 99, []),
 ]
 // END PARAMS
 
