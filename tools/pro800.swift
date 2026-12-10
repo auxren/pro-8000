@@ -1364,7 +1364,7 @@ func param() {
 }
 
 // pro800 seq: the loaded patch's step sequence
-let arpModeNames = ["off", "up", "down", "updown", "random", "played", "walk"]
+let arpModeNames = ["off", "up", "down", "updown", "random", "played", "walk", "poly"]
 
 // pro800 seq set key=value…: the sequence's header, read first, the given keys changed (SysEx 47)
 func seqSet() {
@@ -1455,7 +1455,7 @@ func seqStep() {
 
 func arpText(_ d: [UInt8]) -> String {
     guard d.count > 9, d[9] != 0 else { return "" }
-    return ", arp " + (["off", "up", "down", "up-down", "random", "played", "walk"][safe: Int(d[9])] ?? "?")
+    return ", arp " + (["off", "up", "down", "up-down", "random", "played", "walk", "poly"][safe: Int(d[9])] ?? "?")
 }
 
 func showSequence() {

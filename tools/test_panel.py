@@ -6339,6 +6339,31 @@ class MpeSequence(PanelTest):
         self.s.ms(20)
         self.assertEqual(self.s.gated(), [], "the pedal up stops it")
 
+    def test_poly_plays_the_steps_from_every_held_key(self):
+        """Without MPE: two keys, two notes on every step, the chord moving through the steps"""
+        self.s.setting("layers", 0)
+        refs = {n: self.ref(n) for n in (48, 55, 60, 67)}  # (channel 2 plays like any with MPE off)
+        self.s.seq_set(length=2, arp=7)  # poly
+        self.s.seq_steps(0, [(0, 0, 100), (12, 0, 100)])
+        self.s.note(48)
+        self.s.note(55)
+        self.s.ms(300)
+        self.assertEqual(self.pitches(600), set(refs.values()), "48 and 55 on step 1, 60 and 67 on step 2")
+        self.s.note_off(48)
+        self.s.note_off(55)
+        self.s.ms(20)
+        self.assertEqual(self.s.gated(), [])
+
+    def test_poly_each_key_s_notes_follow_its_own_finger(self):
+        refs = {n: self.ref(n) for n in (48, 60, 67, 79)}
+        self.s.seq_set(length=2, arp=7)
+        self.s.seq_steps(0, [(0, 0, 100), (12, 0, 100)])
+        self.s.note(48, channel=1)
+        self.s.note(55, channel=2)
+        self.bend_semitones(2, 12)  # the upper finger bends up a twelfth: 55 plays as 67, 67 as 79
+        self.s.ms(300)
+        self.assertEqual(self.pitches(600), set(refs.values()), "the lower finger's notes unbent, the upper's bent")
+
     def test_a_sequence_on_the_other_layer_leaves_a_member_s_note_alone(self):
         self.s.seq_set(length=2, flags=1 | 2 << 3)  # on layer 2's keys only (SEQ_LAYER_SHIFT)
         self.s.seq_steps(0, [(0,), (12,)])
@@ -7458,7 +7483,7 @@ class ArpGenerative(PanelTest):
         self.assertEqual([self.setting_value(n) for n in ("arp-range", "arp-extend", "arp-chaos")], [2, 4, 40])
 
     def test_an_arp_kind_past_the_last_is_off(self):
-        self.s.seq_set(length=4, arp=7)
+        self.s.seq_set(length=4, arp=8)  # poly (7) is the last
         self.assertEqual(self.s.seq_header()["arp"], 0)
 
     def setting_value(self, name):
@@ -11421,7 +11446,7 @@ class PresetRoutes(PanelTest):
 
     def test_the_whole_bank_saved_and_loaded(self):
         bank = self.shipped()
-        self.assertEqual(len(bank), 73)
+        self.assertEqual(len(bank), 74)
         out = self.plan_on_the_firmware(bank, save=True)
         self.assertEqual(out["failed"], [])
         for preset in bank:  # no rest: what was saved holds no route at 0
@@ -13657,7 +13682,7 @@ class PresetBundle(unittest.TestCase):
         run, out = self.bundle(folder=os.path.join(ROOT, "presets"))
         self.assertEqual(run.returncode, 0, run.stderr)
         with open(out, encoding="utf-8") as f:
-            self.assertEqual(len(json.load(f)["presets"]), 73)
+            self.assertEqual(len(json.load(f)["presets"]), 74)
 
     def test_edges_pass(self):
         run, _ = self.bundle({"slot": 1, "name": "A"}, {"slot": 128, "name": "1234567890123456"}, {"slot": 2, "name": "a b~"})

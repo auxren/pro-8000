@@ -3197,3 +3197,17 @@ With MPE input `on` that's every sequenced patch.
   finger's, a step its key's pressure, the master's pedal, a sequence on the other layer). Disabling the hand-over
   fails the three that follow fingers. 984 in all pass; `test_pro800.py` passes.
 - Size: 113092 bytes (+540), past `build.sh`'s 110 kB planning warning; the 128 kB wall is 17.9 kB off.
+
+### Poly: every held key plays the steps (0.10.7, the same day)
+
+Played on the synth: holding a chord on P48 (a plain sequence), every finger's Y moved all the notes. By design: a
+plain sequence plays one line from the latest key, so all its notes are that finger's. The new arp mode `ARP_POLY`
+(7, so firmware before 0.10.7 clamps it to off) plays each step from every held key instead: `play_note()` builds
+the notes per key (a key held on two channels once), each with its key's velocity and channel, the step's chord on
+each. `arpeggio()` keeps the arp-only parts (chord memory spread, the arp's note and position, `arp_index`) out of
+it; the chord window at step 1 still counts it, so a chord's keys start together. `sounding[]` holds
+`HELD_MAX × 3`. Names: `poly` in both tools, `sound-plan.js` and `presets/lib/plan.py`; the editor's arp menu.
+Tests: two in `MpeSequence` (plain keys, MPE fingers), failing with `poly` forced off; `ArpGenerative`'s "past the
+last" now uses 8. New preset P82 *Poly Steps* (P67-P74 stay free for the author's own patches). 986 tests pass.
+Size 113380 bytes.
+

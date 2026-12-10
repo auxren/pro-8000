@@ -1598,7 +1598,7 @@ def param():
     show(f"layer {layer} {args[1]} = {args[2]}")
 
 
-ARP_MODE_NAMES = ["off", "up", "down", "updown", "random", "played", "walk"]
+ARP_MODE_NAMES = ["off", "up", "down", "updown", "random", "played", "walk", "poly"]
 
 
 # pro800 seq set key=value…: the sequence's header, read first, the given keys changed (SysEx 47)
@@ -1737,7 +1737,7 @@ def show_sequence():
     length, flags = d[0], d[5]
     chord = flags >> 5 & 3
     lanes = d[1] - chord
-    arp = "" if len(d) <= 9 or d[9] == 0 else ", arp " + at(["off", "up", "down", "up-down", "random", "played", "walk"], d[9], "?")
+    arp = "" if len(d) <= 9 or d[9] == 0 else ", arp " + at(["off", "up", "down", "up-down", "random", "played", "walk", "poly"], d[9], "?")
     show(f"{'on' if flags & 1 else 'off'}, {length} steps of {at(DIVISION_NAMES, d[2], '?')}, "
          + ("MIDI clock" if flags & 2 else f"{d[3] << 7 | d[4]} BPM") + f", swing {d[6]} %, "
          + ("once per key" if flags & 4 else "loops") + ", keys of " + ["both layers", "layer 1", "layer 2", "?"][flags >> 3 & 3]

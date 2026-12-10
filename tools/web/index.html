@@ -701,12 +701,12 @@
     </div>
     <p class="hint">Fill the patch memory in one go (each asks first). After installing from the stock firmware the
       slots still hold stock-format data: format them first. The factory bank goes into the empty slots in order; the
-      preset bank (73 sounds) into its own slots, P1-P66 and P75-P81. "Install a bank file…" takes a bank such as the release's
+      preset bank (74 sounds) into its own slots, P1-P66 and P75-P82. "Install a bank file…" takes a bank such as the release's
       <code>pro8000-presets-…json</code>.</p>
     <div class="row" id="bank-row">
       <button id="bank-format" title="every slot empty, with its sequence; back up first">Format the patch memory</button>
       <button id="bank-factory" title="the 100 sounds the PRO-800 shipped with, into the empty slots in order">Copy the whole factory bank</button>
-      <button id="bank-presets" title="the PRO-8000 preset bank, 73 sounds into P1-P66 and P75-P81">Install the preset bank</button>
+      <button id="bank-presets" title="the PRO-8000 preset bank, 74 sounds into P1-P66 and P75-P82">Install the preset bank</button>
       <button id="bank-open" title="a preset bank file, such as the release's pro8000-presets-….json">Install a bank file…</button>
       <input type="file" id="bank-file" accept=".json,application/json" hidden>
       <span class="msg" id="bank-msg"></span>
@@ -2494,7 +2494,7 @@ function layoutLanes(mods, chord) {
 const newStep = () => ({ note: 64, vel: 0, gate: 50, on: 1, hold: 0, extra: 0, lane: [64, 64, 64, 64] });
 // extra: bits 0-2 probability (0 = always, n = 8 - n in 8), bits 3-4 ratchets - 1
 const probOf = s => 8 - (s.extra & 7), ratchetsOf = s => (s.extra >> 3 & 3) + 1;
-const ARPS = ["Off: the key transposes", "Up", "Down", "Up-down", "Random", "As played", "Walk"];
+const ARPS = ["Off: the key transposes", "Up", "Down", "Up-down", "Random", "As played", "Walk", "Poly: every key plays the steps"];
 
 async function refreshSequence() {
   const d = await ask([0x48], [0x48], 1000);
@@ -3041,7 +3041,9 @@ function seqSection() {
     v => setSetting(SET_ID.lfoRestart, v), "what restarts the LFOs (their retrigger modes, delay and fade) while the sequence is on: every step's " +
     "note, or only the keys you press, so one LFO or one shot can run across the whole phrase. Stored with the patch"));
   const arpPick = pick(ARPS, () => seq.arp, v => { seq.arp = v; }, "walk the held notes instead of transposing; each step's note offset transposes the arp note. " +
-    "Walk: a line up and down them, two notes on and one back, that follows on from where it is when the chord changes");
+    "Walk: a line up and down them, two notes on and one back, that follows on from where it is when the chord changes. " +
+    "Poly (0.10.7): not an arpeggio; every key you hold plays the steps from itself, so a chord moves through them, each note with " +
+    "its own key's velocity (and with MPE its own finger's bend, pressure and slide)");
   const arpRangeField = field("Arp range", settingSelect("", ["1 octave", "2 octaves", "3 octaves"], () => settings && settings.arpRange,
     v => setSetting(SET_ID.arpRange, v), "the octaves an arpeggio spreads the chord's notes over. Stored with the patch"));
   const arpExtendField = field("Arp adds", settingSelect("", ["No notes", "Octave", "+ fifth", "+ seventh", "+ ninth"], () => settings && settings.arpExtend,

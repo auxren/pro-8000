@@ -33,7 +33,8 @@
 #define SEQ_RATCHETS(x)    (((x) >> 3 & 3) + 1)
 #define SEQ_HOLDS(x)       ((x) >> 5 & 7)
 
-enum { ARP_OFF, ARP_UP, ARP_DOWN, ARP_UP_DOWN, ARP_RANDOM, ARP_PLAYED, ARP_WALK, ARP_COUNT };
+// ARP_POLY (0.10.7) isn't an arpeggio: every held key plays the steps, as a chord moving through them
+enum { ARP_OFF, ARP_UP, ARP_DOWN, ARP_UP_DOWN, ARP_RANDOM, ARP_PLAYED, ARP_WALK, ARP_POLY, ARP_COUNT };
 // Notes an arp adds to the chord, each level with those before it. Stored with the patch, as the range and Chaos.
 enum { ARP_EXTEND_NONE, ARP_EXTEND_OCTAVE, ARP_EXTEND_FIFTH, ARP_EXTEND_SEVENTH, ARP_EXTEND_NINTH, ARP_EXTEND_COUNT };
 #define ARP_RANGE_MAX 2 // octaves above the first

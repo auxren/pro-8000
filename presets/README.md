@@ -1,4 +1,4 @@
-# Preset bank: 73 sounds for the custom firmware
+# Preset bank: 74 sounds for the custom firmware
 
 Sixty-four patches for firmware 0.8.1 and later, in slots P1-P64 (program change 0-63): 8 basses, 8 leads, 8 polys,
 8 pads, 8 plucks, 8 arps and sequences, 8 effects and 8 curiosities that show the engine off. They're built for the
@@ -16,6 +16,9 @@ skip P67-P74 so as not to land on the author's own patches. On older firmware th
 P79-P81 (firmware 0.10.0) show chord memory and release velocity: a stored chord on one key, walked through its
 inversions by the Chord voicing destination (the mod wheel on P79, LFO 2 on P81), and a release that a quick lift cuts
 short (P80). On older firmware P79 and P81 are plain unison sounds and P80 keeps its long tail.
+
+P82 (firmware 0.10.7) shows the poly sequence mode, made for an MPE controller such as a LinnStrument. On older firmware
+the sequence plays from the latest key only.
 
 Nothing here touches the master volume. The mod wheel adds LFO 1 depth on every patch, so any patch with the
 LFO → Freq button on (most leads) has wheel vibrato on top of what the notes say. Clock-synced patches run at 120 BPM
@@ -233,3 +236,9 @@ turn the bank's 6,700 process launches into one; `install.sh` would then pipe th
 | P79 | Wheel Voicings | One finger plays a minor ninth chord of two saws a few cents apart; push the mod wheel and it climbs through its inversions, each note gliding to its place, up to the same chord an octave up. Chord memory (five notes a key), the mod wheel into Chord voicing at 99, glide between voicings. |
 | P80 | Lift Tail | A soft square-and-saw keys sound with a long tail when you let go slowly; a quick lift cuts it short and darker. Without release velocity from the keyboard it's a medium tail. Release velocity into the amp and filter release with negative depths. |
 | P81 | Drifting Chord | A slow pad on one key: an open add-nine chord whose voicing wanders up through its inversions and back, so a held note keeps changing shape without a new attack. Chord memory, a slow free LFO 2 (0 to 1) into Chord voicing, glide. |
+
+**A chord through the steps (P82)**
+
+| Slot | Name | Sound and what it shows |
+|---|---|---|
+| P82 | Poly Steps | MPE: hold a chord and every key plays the 8-step pattern from itself, so the chord moves through it. Each finger's slide (CC 74) brightens only its own notes, its pressure opens them a little more, and its bend bends them. Two saws, a short pluck with a little body. The poly sequence mode (0.10.7): every held key plays the steps; with MPE each note follows its own finger. |

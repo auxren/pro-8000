@@ -93,7 +93,7 @@ const JN = {
   divisions: ["8bar", "4bar", "2bar", "1bar", "1/2", "1/4.", "1/4", "1/4T", "1/8.", "1/8", "1/8T", "1/16.", "1/16",
     "1/16T", "1/32"],
   envs: ["amp", "filter", "env3", "env4"],
-  arps: ["off", "up", "down", "up-down", "random", "played", "walk"],
+  arps: ["off", "up", "down", "up-down", "random", "played", "walk", "poly"],
 };
 class JsonProblem extends Error {}
 const bad = text => { throw new JsonProblem(text); };

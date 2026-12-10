@@ -38,7 +38,7 @@ DIVISIONS = ["8bar", "4bar", "2bar", "1bar", "1/2", "1/4.", "1/4", "1/4T", "1/8.
 SCALES = ["off", "major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "harmonic-minor", "pentatonic-major",
           "pentatonic-minor", "blues", "whole-tone", "chromatic"]
 ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-ARPS = ["off", "up", "down", "up-down", "random", "played", "walk"]
+ARPS = ["off", "up", "down", "up-down", "random", "played", "walk", "poly"]
 MAX_STEPS = {0: 60, 1: 48, 2: 40, 3: 34, 4: 30}
 LAYERS = ("1", "2")
 LFOS = ("1", "2")
