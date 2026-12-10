@@ -3095,7 +3095,7 @@ planist79's PRs #81 and #82 fixed these separately; reviewed, then done here in 
   `shift_set()`, since `synth_pot_param()` follows the engine's Shift. Tests in `ValueNudge` (six; four fail on 0.10.5).
 
 
-## MPE for a LinnStrument (2026-12-10, simulated only, nothing tried on the synth)
+## MPE for a LinnStrument (2026-12-10; on the synth the same day, below)
 
 Asked for: a LinnStrument with full MPE. A review of `nPE` against it found:
 - `nPE` tied member channel N to voice N - 2 (channels 2-9). A LinnStrument rotates its notes over channels 2-16, so
@@ -3175,3 +3175,25 @@ periods), one voice sounding at a time, on P128's init sound, through `pro800.py
 
 `set mpe on` / `auto` read back; the patch's `layers` stayed `off`. `timing` idle: pass 1161 µs (1239 over a second; 0.10.5
 had 1206), longest 4205 µs right after a settings write. Not measured: level (pressure → VCA), the glide, the panel page.
+
+## A sequence from MPE keys, its notes following their fingers (0.10.7, 2026-12-10)
+
+Found while planning: in 0.10.6 a member channel's key went straight to `synth_mpe_note_on()`, so with MPE playing
+the sequence and the arp never ran from an MPE controller (the simulator: one pitch where the plain key gave two).
+With MPE input `on` that's every sequenced patch.
+
+- `main.c`: a member's key goes to `seq_key_on()` with its channel when the sequence is on for the zone's layer, else
+  plays as before; recording still plays it plain. A member's key-off for a key the sequence holds takes the ordinary
+  path (`seq_key_held()`), so the master's pedal holds it through `sustained[]` and releases it with the others.
+- `seq.c`: each held key keeps its channel. A step's notes follow the latest key's (`base_channel`), an arp note the
+  key whose note it is, or an octave of it (`note_channel()`), and an added note (5th / 7th / 9th) the latest key's.
+  `play_note()` hands it over with `synth_set_note_channel()` around its note-ons; `seq_key_on()` claims the channel
+  (`synth_mpe_claim()`: the notes it let go stop following it, as for a played note).
+- `synth.c`: `gate_on()` copies the channel's bend, pressure, timbre and member bend range into any voice started
+  with a channel (was in `synth_mpe_note_on()` only). A voice that follows a channel is no longer one that's let go
+  by channel: `member_key` marks a member's own key, which `synth_note_off_layers()` and the reuse in `allocate()`
+  skip. Without it the sequence's step ends missed its notes and all eight voices stayed on (the pedal test).
+- Tests: `MpeSequence`, 6 (the key runs it, a step follows its key's bend and not another's, each arp note its own
+  finger's, a step its key's pressure, the master's pedal, a sequence on the other layer). Disabling the hand-over
+  fails the three that follow fingers. 984 in all pass; `test_pro800.py` passes.
+- Size: 113092 bytes (+540), past `build.sh`'s 110 kB planning warning; the 128 kB wall is 17.9 kB off.

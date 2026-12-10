@@ -493,6 +493,11 @@ Continuum send it. With MPE playing (from 0.10.6):
   mod wheel, pressure, CC 74 (for its own notes), sustain pedal and the knobs' CCs. Its notes play polyphonically.
   On a member channel only CC 74 and the bend-range RPN count: its mod wheel, pedal and other CCs are ignored.
 - **The pedal** on the master holds the members' notes until it's let go.
+- **A sequence or arp** (from 0.10.7) plays from member keys as from any key, when it's on for the zone's layer. Its notes
+  follow the finger they come from: a step's notes the key that sets its pitch (the latest one held), an arp's note the
+  finger playing that note or an octave of it, and the notes the arp adds (a fifth, a seventh, a ninth) the latest key.
+  Bend one finger of an arpeggiated chord and only its notes bend; press harder on one and only its notes open up. The
+  master's pedal keeps the sequence running, as it does for any key.
 - **Per-voice expression glides** over about 4 ms to each new value, so a slide sent over the 5-pin socket in steps
   of a few milliseconds doesn't sound stepped. A note's first values aren't glided.
 - **Zones** come from the controller's MPE configuration message (MCM, RPN 6). Until it sends one: a lower zone

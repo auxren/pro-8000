@@ -58,6 +58,8 @@ void synth_set_mpe_input(int on);              // every patch plays MPE, whateve
 layer_mode_t synth_patch_layer_mode(void);     // the patch's own layer mode, as it's shown and stored
 int synth_voice_played_channel(int voice);     // the channel a voice's note came on (a master's note: its master's)
 void synth_mpe_note_on(int channel, uint8_t note, uint8_t velocity);
+void synth_mpe_claim(int channel);           // a new key on the channel: the notes it let go stop following it
+void synth_set_note_channel(int channel);    // the notes started meanwhile follow this member channel (-1: none)
 void synth_mpe_note_off(int channel, uint8_t note, uint8_t release_velocity, int pedal); // pedal: hold it until it's up
 void synth_mpe_pedal_up(int layers);           // the notes it held on these layers go
 void synth_mpe_bend(int channel, int value);   // 14-bit, centre 8192

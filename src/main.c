@@ -3838,7 +3838,7 @@ static void release_key(uint8_t note, int layers, uint8_t release_velocity)
 static void key_off(uint8_t note, uint8_t release_velocity, int channel)
 {
     int layers = synth_channel_layers(channel), held = layers & sustain;
-    if (synth_mpe_member(channel)) { // its own voice, which the master's pedal holds
+    if (synth_mpe_member(channel) && !seq_key_held(note, layers)) { // its own voice, which the master's pedal holds
         if (layers)
             synth_mpe_note_off(channel, note, release_velocity, held != 0);
         return;
@@ -4087,11 +4087,12 @@ static void handle_midi(void)
                     record_show(seq_record_note(p[2], p[3]));
                 if (pv >= 0)
                     synth_voice_note_on(pv, p[2], p[3]);
-                else if (synth_mpe_member(channel))
-                    synth_mpe_note_on(channel, p[2], p[3]);
-                else {
+                else if (synth_mpe_member(channel)) { // a sequence on its zone's layer plays from it, following it
+                    if (recording || !seq_key_on(p[2], p[3], synth_channel_layers(channel), channel))
+                        synth_mpe_note_on(channel, p[2], p[3]);
+                } else {
                     int layers = synth_key_layers(p[2], channel);
-                    int rest = layers & ~(recording ? 0 : seq_key_on(p[2], p[3], layers));
+                    int rest = layers & ~(recording ? 0 : seq_key_on(p[2], p[3], layers, -1));
                     if (rest)
                         synth_note_on_layers(p[2], p[3], rest);
                 }

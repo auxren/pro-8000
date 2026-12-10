@@ -64,10 +64,12 @@ void seq_fix(void);           // clamps the header to what fits
 // MIDI keys: the layers the sequence took the key for (the caller plays or releases it on the rest; 0: none).
 // `layers` is where the key would go (synth_key_layers()) for a key-on, and what a key-off may release
 // (synth_channel_layers()). A sequence on one layer's keys takes only that layer: in stack mode the other layer
-// plays the key itself.
-int seq_key_on(uint8_t note, uint8_t velocity, int layers);
+// plays the key itself. `channel`: the MPE member channel the key came on, or -1; the notes the sequence plays from
+// the key follow that channel's bend, pressure and slide, as the key's own note would.
+int seq_key_on(uint8_t note, uint8_t velocity, int layers, int channel);
 int seq_takes_layer(int layer); // the sequence is on and plays from this layer's keys (0 or 1)
 int seq_key_off(uint8_t note, int layers, uint8_t release_velocity);
+int seq_key_held(uint8_t note, int layers); // the sequence holds the key for one of those layers
 int seq_held_keys(int layers, uint8_t *out, int max); // the keys the sequence holds for those layers (chord memory's capture) // the last key's lift releases the sequence
 void seq_stop(void); // releases what's sounding
 void seq_update(float dt);

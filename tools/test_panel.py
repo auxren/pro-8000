@@ -6255,6 +6255,97 @@ class Mpe(PanelTest):
         self.assertIn(0x8C, [m[0] for m in channel_messages(bytes.fromhex(self.s.cmd("out")))])
 
 
+class MpeSequence(PanelTest):
+    """A sequence or arp played from MPE keys (MANUAL, MPE): it runs from a member channel's key, and the notes it plays
+    follow the finger they come from, its bend, pressure and slide, as that key's own note would."""
+
+    AFTERTOUCH, CUTOFF = Mpe.AFTERTOUCH, Mpe.CUTOFF
+    bend, bend_semitones, play, pitch, route = Mpe.bend, Mpe.bend_semitones, Mpe.play, Mpe.pitch, Mpe.route
+
+    def setUp(self):
+        super().setUp()
+        self.s.no_routes()
+        self.s.setting("layers", 5)
+
+    def ref(self, note):
+        """The pitch CV of the note played plainly (the sequence off)"""
+        self.s.seq_set(length=1, flags=0)
+        voice = self.play(note, 1)
+        cv = self.pitch(voice)
+        self.s.note_off(note, channel=1)
+        self.s.ms(1500)
+        return cv
+
+    def pitches(self, ms):
+        seen = set()
+        for _ in range(ms // 10):
+            self.s.ms(10)
+            cvs = self.s.cvs()
+            seen |= {cvs[v] for v in self.s.gated()}
+        return seen
+
+    def test_a_member_key_runs_the_sequence(self):
+        self.s.seq_set(length=2)
+        self.s.seq_steps(0, [(0,), (12,)])
+        self.s.note(60, channel=3)
+        self.assertEqual(len(self.pitches(600)), 2, "two steps, two pitches: the sequence runs")
+        self.s.note_off(60, channel=3)
+        self.s.ms(20)
+        self.assertEqual(self.s.gated(), [], "letting go stops it")
+
+    def test_the_steps_follow_their_key_s_bend_and_no_other(self):
+        bent = self.ref(72)
+        self.s.seq_set(length=2)
+        self.s.seq_steps(0, [(0,), (0,)])
+        self.s.note(60, channel=3)
+        self.bend_semitones(4, 12)  # another finger's bend: not this key's
+        self.s.ms(60)
+        self.bend_semitones(3, 12)
+        self.s.ms(300)
+        self.assertEqual(self.pitches(400), {bent}, "every step a twelfth up: channel 4's bend, not channel 5's")
+
+    def test_each_arp_note_follows_its_own_finger(self):
+        low, high_bent = self.ref(48), self.ref(84)
+        self.s.seq_set(length=4, arp=1)  # up
+        self.s.seq_steps(0, [(0, 0, 50)] * 4)
+        self.s.note(48, channel=1)
+        self.s.note(72, channel=2)
+        self.bend_semitones(2, 12)  # the upper finger bends an octave
+        self.s.ms(300)
+        self.assertEqual(self.pitches(800), {low, high_bent}, "the upper finger's notes bent, the lower's not")
+
+    def test_the_steps_take_their_key_s_pressure(self):
+        self.route(self.AFTERTOUCH, self.CUTOFF, 99)
+        self.s.seq_set(length=2)
+        self.s.seq_steps(0, [(0, 0, 100), (0, 0, 100)])  # tied: a voice always sounding to read
+        self.s.note(60, channel=3)
+        self.s.ms(300)
+        light = max(self.s.cvs()[CV_FIL1 + v] for v in self.s.gated())
+        self.s.midi(0xD0 | 4, 127)  # another finger's pressure
+        self.s.ms(300)
+        self.assertEqual(max(self.s.cvs()[CV_FIL1 + v] for v in self.s.gated()), light, "channel 5's pressure: not this key's")
+        self.s.midi(0xD0 | 3, 127)
+        self.s.ms(300)
+        self.assertGreater(max(self.s.cvs()[CV_FIL1 + v] for v in self.s.gated()), light, "channel 4's pressure opens it")
+
+    def test_the_master_s_pedal_keeps_a_member_key_s_sequence_running(self):
+        self.s.seq_set(length=2)
+        self.s.seq_steps(0, [(0,), (12,)])
+        self.s.cc(64, 127, 0)
+        self.s.note(60, channel=3)
+        self.s.note_off(60, channel=3)
+        self.assertEqual(len(self.pitches(600)), 2, "held by the pedal, it runs on")
+        self.s.cc(64, 0, 0)
+        self.s.ms(20)
+        self.assertEqual(self.s.gated(), [], "the pedal up stops it")
+
+    def test_a_sequence_on_the_other_layer_leaves_a_member_s_note_alone(self):
+        self.s.seq_set(length=2, flags=1 | 2 << 3)  # on layer 2's keys only (SEQ_LAYER_SHIFT)
+        self.s.seq_steps(0, [(0,), (12,)])
+        self.s.note(60, channel=3)
+        self.assertEqual(len(self.pitches(600)), 1, "the lower zone plays layer 1: a plain note")
+
+
 class VoiceModes(PanelTest):
     def test_poly(self):
         for note in (60, 64, 67):

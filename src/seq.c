@@ -15,6 +15,7 @@ sequence_t sequence;
 static struct {
     uint8_t note, velocity, layers; // layers: where the key would have played (synth_key_layers())
     uint8_t key;                    // the key it came with: itself, or for the arp a chord's note the key brought
+    int8_t channel;                 // the MPE member channel the key came on, or -1
 } held[HELD_MAX]; // keys the sequence took, the latest last
 static int held_count;
 static int playing, step, layers, ratchet, skipped, arp_index;
@@ -23,6 +24,7 @@ static uint8_t sounding_held[1 + SEQ_CHORD_MAX]; // ignores the gate, and carrie
 static int sounding_count;
 static float in_step; // seconds into the current step
 static uint8_t base_note, base_velocity;
+static int8_t base_channel = -1; // the latest key's MPE channel: the steps follow it
 static uint32_t random_state = 0x6C078965u;
 static int walk_note = -1, walk_dir = 1, walk_turn; // the walk: its last note, which way, where in two on and one back
 static uint8_t extend_kept = 0xFF;                  // a bit per added note: it plays for now
@@ -279,6 +281,19 @@ static uint8_t arp_note(int repeat)
     return pool[i];
 }
 
+// The MPE channel an arp note follows: the held key's whose note it is, or an octave of it; a note the arp adds (a fifth,
+// a seventh, a ninth) the latest key's
+static int note_channel(int note)
+{
+    for (int i = held_count - 1; i >= 0; i--)
+        if (held[i].note == note)
+            return held[i].channel;
+    for (int i = held_count - 1; i >= 0; i--)
+        if (note > held[i].note && (note - held[i].note) % 12 == 0)
+            return held[i].channel;
+    return base_channel;
+}
+
 static int has_note(const uint8_t *notes, int count, int note)
 {
     for (int i = 0; i < count; i++)
@@ -317,7 +332,8 @@ static void play_note(int retrigger)
     uint8_t notes[1 + SEQ_CHORD_MAX], held[1 + SEQ_CHORD_MAX];
     int extra = sequence.extra[step], tie = (sequence.gate[step] & 0x7F) >= SEQ_GATE_TIE, single = SEQ_RATCHETS(extra) == 1;
     int count = 0, chord = SEQ_CHORD(sequence.flags);
-    int note = (int)(sequence.arp ? arp_note(retrigger) : base_note) + (int)sequence.note[step] - 64;
+    int arp_picked = sequence.arp ? arp_note(retrigger) : base_note;
+    int note = arp_picked + (int)sequence.note[step] - 64;
     held[count] = single && (tie || SEQ_HOLDS(extra) & 1);
     notes[count++] = clamp_note(note);
     for (int c = 0; c < chord; c++) {
@@ -331,9 +347,12 @@ static void play_note(int retrigger)
     uint8_t velocity = sequence.velocity[step] ? sequence.velocity[step] : base_velocity;
     synth_set_arp_position(sequence.arp ? arp_position : 0);
     synth_chord_plain(count > 1 || sequence.arp); // a step of one note plays the patch's chord; its own chord, or the arp, plain
+    // the finger they come from: an arp note's, else the latest key's (MPE: they follow its bend, pressure and slide)
+    synth_set_note_channel(sequence.arp && held_count ? note_channel(arp_picked) : base_channel);
     for (int i = 0; i < count; i++) // a held note into the same note just carries on
         if (retrigger || !was_held(notes[i]))
             synth_note_on_layers(notes[i], velocity, layers);
+    synth_set_note_channel(-1);
     synth_chord_plain(0);
     synth_set_arp_position(0);
     for (int i = 0; i < sounding_count; i++)
@@ -367,7 +386,7 @@ int seq_takes_layer(int layer)
     return sequence.flags & SEQ_ENABLED && (!target || target >> layer & 1);
 }
 
-int seq_key_on(uint8_t note, uint8_t velocity, int key_layers)
+int seq_key_on(uint8_t note, uint8_t velocity, int key_layers, int channel)
 {
     int target = sequence.flags >> SEQ_LAYER_SHIFT & 3, taken = target ? key_layers & target : key_layers;
     if (!(sequence.flags & SEQ_ENABLED) || !taken)
@@ -378,6 +397,8 @@ int seq_key_on(uint8_t note, uint8_t velocity, int key_layers)
     for (int i = 0; i < held_count; i++)
         busy |= held[i].layers;
     synth_lfos_key(taken, busy);
+    if (channel >= 0)
+        synth_mpe_claim(channel);
     // the arp walks a chord the patch remembers (chord memory) from its one key: its notes join the held ones
     uint8_t notes[CHORD_NOTES];
     int first = taken & 1 ? 0 : 1, n = sequence.arp ? synth_chord_notes(first, note, notes) : 1;
@@ -388,10 +409,12 @@ int seq_key_on(uint8_t note, uint8_t velocity, int key_layers)
         held[held_count].key = note;
         held[held_count].velocity = velocity;
         held[held_count].layers = (uint8_t)taken;
+        held[held_count].channel = (int8_t)channel;
         held_count++;
     }
     base_note = note;
     base_velocity = velocity;
+    base_channel = (int8_t)channel;
     if (!playing || (sequence.arp && step == 0 && in_step < CHORD_WINDOW_S)) {
         // a chord's notes arrive a few ms apart: an arpeggio restarts its first step until the chord is in
         if (!playing)
@@ -423,11 +446,20 @@ int seq_key_off(uint8_t note, int key_layers, uint8_t release_velocity)
     if (held_count) { // back to the latest key still held, from the next step
         base_note = held[held_count - 1].key;
         base_velocity = held[held_count - 1].velocity;
+        base_channel = held[held_count - 1].channel;
     } else {
         release(release_velocity); // the last key's lift: the sequence's tail answers it, as a played note's does
         playing = 0;
     }
     return taken;
+}
+
+int seq_key_held(uint8_t note, int layers)
+{
+    for (int i = 0; i < held_count; i++)
+        if (held[i].key == note && held[i].layers & layers)
+            return 1;
+    return 0;
 }
 
 int seq_held_keys(int layers, uint8_t *out, int max)

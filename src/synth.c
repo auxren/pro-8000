@@ -181,6 +181,7 @@ typedef struct {
     int8_t mpe_channel;            // MPE: the member channel the voice follows (-1: none), kept through its release until
                                    // the channel's next note
     uint8_t pedal_held;            // MPE: its key is up and the master's pedal holds it
+    uint8_t member_key;            // MPE: a member channel's own key, let go by channel (a sequence's notes aren't)
     int8_t played_channel;         // MPE: the member channel its note came on (-1: a master's), for notes out
     float macro[2];                // the macros' values for this voice, -1..1 (routes into DEST_MACRO1 / 2)
     float arp_position;            // SRC_ARP_NOTE, as the note began
@@ -290,6 +291,7 @@ static uint8_t mpe_members[2];
 static int mpe_member_cents[2] = {MPE_MEMBER_CENTS, MPE_MEMBER_CENTS}, mpe_master_cents[2] = {-1, -1};
 static float chan_bend[16], chan_pressure[16], chan_timbre[16];
 static float layer_timbre[LAYERS]; // a channel's CC 74 for the layers it plays (synth_timbre()): notes start with it
+static int zone_of_role(int role); // MPE: 0 the lower zone, 1 the upper
 static int8_t next_mpe_channel = -1; // the member channel the note gate_on() starts comes on (synth_mpe_note_on())
 static int split_note = 60;
 
@@ -1221,7 +1223,7 @@ static int allocate(int layer, uint8_t key, int slot, int size)
     layer_voices(layer, &first, &end);
     end -= (end - first) % size;
     for (int v = first; v < end && !member; v += size)
-        if (voices[v].key == key && voices[v].slot == slot && voices[v].mpe_channel < 0
+        if (voices[v].key == key && voices[v].slot == slot && !voices[v].member_key
             && (voices[v].gate || voices[v].amp.stage != ENV_IDLE))
             return v;
     for (int pass = 0; pass < 3 && best < 0; pass++)
@@ -1295,7 +1297,14 @@ static void gate_on(voice_t *x, uint8_t note, uint8_t velocity, int retrigger)
     x->random = random_signed();
     x->pressure = 0;
     x->pedal_held = 0;
-    if (layer_mode == LAYER_MPE) { // a master's note: none of a member note's bend or timbre left on its voice
+    x->member_key = 0;
+    if (x->mpe_channel >= 0) { // a member channel's note, played or sequenced: with what the channel sent before it
+        int c = x->mpe_channel;
+        x->bend = chan_bend[c];
+        x->pressure = chan_pressure[c];
+        x->timbre = chan_timbre[c];
+        x->bend_scale = (float)mpe_member_cents[zone_of_role(synth_mpe_role(c))] / 100.0f;
+    } else if (layer_mode == LAYER_MPE) { // a master's note: none of a member note's bend or timbre left on its voice
         x->bend = 0;
         x->timbre = layer_timbre[layer_of((int)(x - voices))];
     }
@@ -1895,26 +1904,34 @@ void synth_mpe_bend_range(int channel, int cents)
             voices[v].bend_scale = (float)cents / 100.0f;
 }
 
+void synth_mpe_claim(int channel)
+{
+    int c = channel & 15;
+    for (int v = 0; v < VOICE_COUNT; v++) // the channel's notes already let go stop following it: it's the new key's now
+        if (voices[v].mpe_channel == c && (!voices[v].gate || voices[v].pedal_held))
+            voices[v].mpe_channel = -1;
+}
+
+void synth_set_note_channel(int channel)
+{
+    next_mpe_channel = (int8_t)(channel >= 0 && synth_mpe_member(channel) ? channel & 15 : -1);
+}
+
 void synth_mpe_note_on(int channel, uint8_t note, uint8_t velocity)
 {
     if (!synth_mpe_member(channel))
         return;
     int c = channel & 15, z = zone_of_role(synth_mpe_role(c)), layer = zone_layer(z);
-    for (int v = 0; v < VOICE_COUNT; v++) // the channel's notes already let go stop following it: it's this note's now
-        if (voices[v].mpe_channel == c && (!voices[v].gate || voices[v].pedal_held))
-            voices[v].mpe_channel = -1;
+    synth_mpe_claim(c);
     int first = !layer_gated(layer);
     int v = allocate(layer, note, 0, 0);
     if (v < 0)
         return;
     voice_t *x = &voices[v];
     next_mpe_channel = (int8_t)c;
-    gate_on(x, note, velocity, 1);
+    gate_on(x, note, velocity, 1); // with what the channel sent before the note: it's the note's from its start
     next_mpe_channel = -1;
-    x->bend = x->bend_now = chan_bend[c]; // with what the channel sent before the note: it's the note's from its start
-    x->pressure = x->pressure_now = chan_pressure[c];
-    x->timbre = x->timbre_now = chan_timbre[c];
-    x->bend_scale = (float)mpe_member_cents[z] / 100.0f;
+    x->member_key = 1;
     lfos_note_on(layer, v, first);
     last_voice[layer] = v;
 }
@@ -1923,7 +1940,7 @@ void synth_mpe_note_off(int channel, uint8_t note, uint8_t release_velocity, int
 {
     for (int v = 0; v < VOICE_COUNT; v++) {
         voice_t *x = &voices[v];
-        if (!x->gate || x->pedal_held || x->mpe_channel != (channel & 15) || x->key != note)
+        if (!x->gate || x->pedal_held || !x->member_key || x->mpe_channel != (channel & 15) || x->key != note)
             continue;
         x->release_velocity = release_velocity & 0x7F;
         if (pedal)
@@ -2003,7 +2020,7 @@ void synth_note_off_layers(uint8_t note, uint8_t release_velocity, int layers)
             continue;
         }
         for (int v = first; v < end; v++)
-            if (voices[v].gate && voices[v].key == note && voices[v].mpe_channel < 0) { // (an MPE member's: by channel)
+            if (voices[v].gate && voices[v].key == note && !voices[v].member_key) { // (an MPE member's key: by channel)
                 voices[v].release_velocity = release_velocity;
                 gate_off(&voices[v], 1);
             }
